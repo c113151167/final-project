@@ -64,9 +64,10 @@ kbd{background:#0c111c;border:1px solid var(--line);border-radius:4px;padding:0 
 <body>
 <header>
   <h1>Final <span>Project</span> 影像處理小程式</h1>
-  <span style="color:var(--muted);font-size:12px">所有運算皆在瀏覽器本機完成，圖片不會上傳</span>
+  <span style="color:var(--muted);font-size:12px;max-width:520px;line-height:1.4">用法：① 開啟圖片或選範例圖 ② 拖動滑桿或按功能按鈕 ③ 左右對照原圖與結果 ④ 下載 PNG。運算皆在瀏覽器本機完成，圖片不會上傳。</span>
   <div class="sp"></div>
-  <button id="btn-sample">載入範例圖</button>
+  <button id="btn-sample">範例圖 1（風景）</button>
+  <button id="btn-sample2">範例圖 2（低對比文件）</button>
   <label class="btn" for="file">開啟圖片…</label>
   <input id="file" type="file" accept="image/*" hidden>
   <button id="btn-undo" disabled>復原 (Ctrl+Z)</button>
@@ -95,9 +96,11 @@ kbd{background:#0c111c;border:1px solid var(--line);border-radius:4px;padding:0 
         <button data-op="sepia">懷舊</button>
         <button data-op="histeq">直方圖等化</button>
         <button data-op="otsu">Otsu 自動二值化</button>
+        <button data-op="adaptive">自適應二值化（局部）</button>
       </div>
       <div class="row"><label>門檻值</label><input type="range" id="p-th" min="0" max="255" value="128"><output></output></div>
       <div class="btns"><button data-op="threshold">固定門檻二值化</button></div>
+      <div class="row"><label>區域大小</label><input type="range" id="p-ad" min="5" max="60" value="25"><output></output></div>
       <div class="row"><label>色階數</label><input type="range" id="p-post" min="2" max="16" value="4"><output></output></div>
       <div class="btns"><button data-op="posterize">色調分離</button></div>
     </div>
@@ -216,6 +219,12 @@ const Ops = {
       if (between > best) { best = between; T = t; }
     }
     return T;
+  },
+  // 自適應二值化：與「局部平均（高斯加權）」比較，可處理光線不均、有陰影的文件
+  adaptive(src, size, C = 12) {
+    const g = Ops.gaussian(Ops.gray(src), 1.2), m = Ops.gaussian(g, size / 2), o = newImg(g.width, g.height), d = o.data;
+    for (let i = 0; i < d.length; i += 4) { const v = g.data[i] < m.data[i] - C ? 0 : 255; d[i] = d[i+1] = d[i+2] = v; d[i+3] = 255; }
+    return o;
   },
   posterize(src, n) {
     const o = cloneImg(src), d = o.data, step = 255 / (n - 1);
@@ -523,6 +532,7 @@ const OPMAP = {
   sepia:     () => ['懷舊色調', s => Ops.sepia(s)],
   histeq:    () => ['直方圖等化', s => Ops.histeq(s)],
   otsu:      () => ['Otsu 二值化', s => Ops.threshold(s, Ops.otsuT(s))],
+  adaptive:  () => { const v = P('#p-ad');   return [`自適應二值化(區域${v})`, s => Ops.adaptive(s, v)]; },
   threshold: () => { const t = P('#p-th');   return [`二值化(T=${t})`, s => Ops.threshold(s, t)]; },
   posterize: () => { const n = P('#p-post'); return [`色調分離(${n}階)`, s => Ops.posterize(s, n)]; },
   gaussian:  () => { const v = P('#p-sigma'); return [`高斯模糊(σ=${v})`, s => Ops.gaussian(s, v)]; },
@@ -594,7 +604,27 @@ function makeSample() {
   g.putImageData(id, 0, 0);
   return c;
 }
-$('#btn-sample').onclick = () => loadFromImage(makeSample(), '範例圖');
+$('#btn-sample').onclick = () => loadFromImage(makeSample(), '範例圖1');
+// 範例圖 2：低對比、有陰影的文件（適合示範直方圖等化、Otsu 二值化、銳化）
+function makeSample2() {
+  const W = 960, H = 640, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#9a968c'; g.fillRect(0, 0, W, H);
+  const sh = g.createLinearGradient(0, 0, W, 0); sh.addColorStop(0, 'rgba(0,0,0,.28)'); sh.addColorStop(.6, 'rgba(0,0,0,0)');
+  g.fillStyle = sh; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#6f6b64'; g.font = 'bold 44px "Noto Sans TC",sans-serif'; g.fillText('低對比文件範例', 60, 90);
+  g.font = '24px "Noto Sans TC",sans-serif';
+  const lines = ['直方圖集中在中間灰階，文字與紙張幾乎分不開。', '試試「直方圖等化」拉開對比，', '陰影不均時，Otsu 會失敗，改用「自適應二值化」。', '最後可用「USM 銳化」讓字跡更銳利。'];
+  lines.forEach((t, i) => g.fillText(t, 60, 160 + i * 44));
+  g.strokeStyle = '#78746c'; g.lineWidth = 3; g.strokeRect(60, 360, 300, 200);
+  g.beginPath(); g.arc(560, 460, 90, 0, 7); g.stroke();
+  g.fillStyle = '#85817a'; g.fillRect(700, 380, 180, 160);
+  const id = g.getImageData(0, 0, W, H), d = id.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 10; d[i] += n; d[i+1] += n; d[i+2] += n; }
+  g.putImageData(id, 0, 0);
+  return c;
+}
+$('#btn-sample2').onclick = () => loadFromImage(makeSample2(), '範例圖2');
 
 $('#btn-undo').onclick = undo;
 function undo() { if (pos > 0) { pos--; resetAdjust(false); render(); } }
