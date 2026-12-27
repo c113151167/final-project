@@ -3,7 +3,7 @@
 在瀏覽器中執行的影像處理小工具：上傳圖片，調整參數，即時對照處理前後與直方圖，並可下載結果。
 
 ## ▶ 執行 URL
-**https://c113151167.github.io/final-project/**　（點開即可操作，免安裝）
+https://c113151167.github.io/final-project/　（點開即可操作，免安裝）
 
 ![主畫面](screenshot.png)
 
