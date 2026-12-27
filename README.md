@@ -5,7 +5,7 @@
 ## ▶ 執行 URL
 **https://〔你的帳號〕.github.io/〔repo 名稱〕/**　（點開即可操作，免安裝）
 
-![主畫面](docs/screenshot.png)
+![主畫面](screenshot.png)
 
 ## 功能清單
 - **色彩調整**：亮度、對比、飽和度、色相、Gamma（即時預覽）
@@ -28,7 +28,7 @@ HTML5 Canvas + 原生 JavaScript（單一檔案 `index.html`，無外部套件�
 所有影像演算法直接對 `ImageData` 像素陣列自行實作：LUT 與矩陣色彩調整、直方圖等化、Otsu / 自適應二值化、2D 卷積、可分離高斯模糊、USM、中值濾波、Sobel / Prewitt / Laplacian。部署於 GitHub Pages。
 
 ## 執行結果（範例圖 2：低對比＋陰影文件）
-![結果](docs/result2.png)
+![結果](result2.png)
 
 ## 參考資料
 - Gonzalez & Woods, *Digital Image Processing*
