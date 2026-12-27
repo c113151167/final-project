@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Final Project 影像處理小程式</title>
+<style>
+:root{
+  --bg:#0f1420; --panel:#171e2e; --panel2:#1e2740; --line:#2a3550;
+  --text:#e6ebf5; --muted:#8e9bb8; --accent:#4cc2ff; --accent2:#7c5cff; --danger:#ff6b6b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;font-size:14px}
+header{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--line);
+  background:linear-gradient(90deg,#141b2c,#1a1f3a);flex-wrap:wrap}
+header h1{font-size:18px;margin:0;letter-spacing:.5px}
+header h1 span{color:var(--accent)}
+header .sp{flex:1}
+button,.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;
+  padding:6px 12px;cursor:pointer;font-size:13px;font-family:inherit;transition:.15s}
+button:hover,.btn:hover{border-color:var(--accent);color:#fff}
+button.primary{background:linear-gradient(90deg,var(--accent2),var(--accent));border:none;color:#06101f;font-weight:600}
+button.danger:hover{border-color:var(--danger);color:var(--danger)}
+button:disabled{opacity:.4;cursor:not-allowed}
+main{display:grid;grid-template-columns:320px 1fr 280px;gap:12px;padding:12px;min-height:calc(100vh - 56px)}
+@media(max-width:1100px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.panel h2{font-size:13px;margin:0 0 10px;color:var(--accent);letter-spacing:1px}
+.group{margin-bottom:14px;padding-bottom:12px;border-bottom:1px dashed var(--line)}
+.group:last-child{border:none;margin:0;padding:0}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0}
+.row label{width:64px;color:var(--muted);font-size:12px;flex-shrink:0}
+.row input[type=range]{flex:1;accent-color:var(--accent)}
+.row output{width:42px;text-align:right;font-variant-numeric:tabular-nums;color:var(--accent);font-size:12px}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.btns button{flex:1 1 auto}
+.stage{display:flex;flex-direction:column;gap:10px}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:700px){.views{grid-template-columns:1fr}}
+.view{background:
+  conic-gradient(#222b40 25%,#1a2236 0 50%,#222b40 0 75%,#1a2236 0) 0 0/16px 16px;
+  border:1px solid var(--line);border-radius:10px;padding:8px;position:relative;
+  display:flex;align-items:center;justify-content:center;min-height:260px}
+.view canvas{max-width:100%;max-height:68vh;display:block}
+.view .tag{position:absolute;top:6px;left:8px;background:#000a;padding:2px 8px;border-radius:5px;font-size:12px;color:var(--muted)}
+.status{color:var(--muted);font-size:12px;display:flex;gap:16px;flex-wrap:wrap}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--muted);cursor:pointer}
+.drop.over{border-color:var(--accent);color:var(--accent)}
+#hist{width:100%;height:150px;background:#0c111c;border-radius:6px;border:1px solid var(--line)}
+.legend{display:flex;gap:10px;font-size:11px;color:var(--muted);margin:6px 0 10px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+#hist-info{font-size:12px;color:var(--muted);line-height:1.7}
+ol#log{margin:0;padding-left:20px;max-height:220px;overflow:auto;font-size:12px;color:var(--muted)}
+ol#log li{cursor:pointer;padding:2px 0}
+ol#log li:hover{color:var(--text)}
+ol#log li.now{color:var(--accent);font-weight:600}
+.hint{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
+kbd{background:#0c111c;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:11px}
+.busy{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:9;font-size:16px}
+.busy.on{display:flex}
+</style>
+</head>
+<body>
+<header>
+  <h1>Final <span>Project</span> 影像處理小程式</h1>
+  <span style="color:var(--muted);font-size:12px">所有運算皆在瀏覽器本機完成，圖片不會上傳</span>
+  <div class="sp"></div>
+  <button id="btn-sample">載入範例圖</button>
+  <label class="btn" for="file">開啟圖片…</label>
+  <input id="file" type="file" accept="image/*" hidden>
+  <button id="btn-undo" disabled>復原 (Ctrl+Z)</button>
+  <button id="btn-reset" class="danger" disabled>還原原圖</button>
+  <button id="btn-save" class="primary" disabled>下載 PNG</button>
+</header>
+
+<main>
+  <!-- 左：控制面板 -->
+  <aside class="panel" id="controls">
+    <div class="group">
+      <h2>① 色彩調整（即時預覽）</h2>
+      <div class="row"><label>亮度</label><input type="range" id="adj-b" min="-100" max="100" value="0"><output></output></div>
+      <div class="row"><label>對比</label><input type="range" id="adj-c" min="-100" max="100" value="0"><output></output></div>
+      <div class="row"><label>飽和度</label><input type="range" id="adj-s" min="-100" max="100" value="0"><output></output></div>
+      <div class="row"><label>色相</label><input type="range" id="adj-h" min="-180" max="180" value="0"><output></output></div>
+      <div class="row"><label>Gamma</label><input type="range" id="adj-g" min="0.2" max="3" step="0.05" value="1"><output></output></div>
+      <div class="btns"><button id="adj-apply" class="primary">套用調整</button><button id="adj-clear">歸零</button></div>
+    </div>
+
+    <div class="group">
+      <h2>② 點運算</h2>
+      <div class="btns">
+        <button data-op="gray">灰階</button>
+        <button data-op="invert">負片</button>
+        <button data-op="sepia">懷舊</button>
+        <button data-op="histeq">直方圖等化</button>
+        <button data-op="otsu">Otsu 自動二值化</button>
+      </div>
+      <div class="row"><label>門檻值</label><input type="range" id="p-th" min="0" max="255" value="128"><output></output></div>
+      <div class="btns"><button data-op="threshold">固定門檻二值化</button></div>
+      <div class="row"><label>色階數</label><input type="range" id="p-post" min="2" max="16" value="4"><output></output></div>
+      <div class="btns"><button data-op="posterize">色調分離</button></div>
+    </div>
+
+    <div class="group">
+      <h2>③ 空間濾波（卷積）</h2>
+      <div class="row"><label>σ 半徑</label><input type="range" id="p-sigma" min="0.5" max="10" step="0.5" value="2"><output></output></div>
+      <div class="btns"><button data-op="gaussian">高斯模糊</button><button data-op="box">平均模糊</button><button data-op="median">中值去雜訊 3×3</button></div>
+      <div class="row"><label>銳利量</label><input type="range" id="p-amt" min="0.2" max="4" step="0.1" value="1.5"><output></output></div>
+      <div class="btns"><button data-op="sharpen">反銳化遮罩 (USM)</button><button data-op="emboss">浮雕</button></div>
+    </div>
+
+    <div class="group">
+      <h2>④ 邊緣偵測</h2>
+      <div class="row"><label>強度</label><input type="range" id="p-edge" min="0.5" max="4" step="0.1" value="1"><output></output></div>
+      <div class="btns"><button data-op="sobel">Sobel</button><button data-op="prewitt">Prewitt</button><button data-op="laplacian">Laplacian</button></div>
+    </div>
+
+    <div class="group">
+      <h2>⑤ 幾何與特效</h2>
+      <div class="btns"><button data-op="flipH">水平翻轉</button><button data-op="flipV">垂直翻轉</button><button data-op="rotL">左轉 90°</button><button data-op="rotR">右轉 90°</button></div>
+      <div class="row"><label>區塊</label><input type="range" id="p-pix" min="2" max="60" value="12"><output></output></div>
+      <div class="btns"><button data-op="pixelate">馬賽克</button><button data-op="vignette">暈影</button></div>
+    </div>
+  </aside>
+
+  <!-- 中：檢視 -->
+  <section class="stage">
+    <div class="drop" id="drop">把圖片拖曳到這裡，或點一下選擇檔案（亦可直接按「載入範例圖」）</div>
+    <div class="views">
+      <div class="view"><span class="tag">原圖</span><canvas id="cv-orig"></canvas></div>
+      <div class="view"><span class="tag">處理後（按住圖片可暫看原圖）</span><canvas id="cv-cur"></canvas></div>
+    </div>
+    <div class="status"><span id="st-size">尚未載入圖片</span><span id="st-time"></span><span id="st-px"></span></div>
+  </section>
+
+  <!-- 右：分析 -->
+  <aside class="panel">
+    <div class="group">
+      <h2>直方圖</h2>
+      <canvas id="hist" width="520" height="300"></canvas>
+      <div class="legend"><span><i style="background:#ff5c5c"></i>R</span><span><i style="background:#4cdc7a"></i>G</span><span><i style="background:#4c9aff"></i>B</span><span><i style="background:#ddd"></i>亮度</span></div>
+      <div id="hist-info">—</div>
+    </div>
+    <div class="group">
+      <h2>處理紀錄（點選可回到該步驟）</h2>
+      <ol id="log"></ol>
+    </div>
+    <div class="hint">
+      滑鼠移到圖片上可看像素 RGB 值。<br>快捷鍵：<kbd>Ctrl</kbd>+<kbd>Z</kbd> 復原。
+    </div>
+  </aside>
+</main>
+<div class="busy" id="busy">處理中…</div>
+
+<script>
+"use strict";
+/* ============ 工具 ============ */
+const $ = s => document.querySelector(s);
+const clamp = (v, lo = 0, hi = 255) => v < lo ? lo : v > hi ? hi : v;
+const MAX_DIM = 1280;
+const cvOrig = $('#cv-orig'), cvCur = $('#cv-cur'), cvHist = $('#hist');
+const ctxO = cvOrig.getContext('2d'), ctxC = cvCur.getContext('2d', {willReadFrequently:true});
+
+let orig = null;              // 原圖 ImageData
+let stack = [];               // [{img:ImageData,label:string}]
+let pos = -1;                 // 目前在 stack 中的位置
+const cur = () => stack[pos].img;
+
+const cloneImg = im => new ImageData(new Uint8ClampedArray(im.data), im.width, im.height);
+const newImg = (w, h) => new ImageData(w, h);
+const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+/* ============ 影像運算 ============ */
+const Ops = {
+  gray(src) {
+    const o = cloneImg(src), d = o.data;
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i+1] = d[i+2] = luma(d[i], d[i+1], d[i+2]);
+    return o;
+  },
+  invert(src) {
+    const o = cloneImg(src), d = o.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = 255 - d[i]; d[i+1] = 255 - d[i+1]; d[i+2] = 255 - d[i+2]; }
+    return o;
+  },
+  sepia(src) {
+    const o = cloneImg(src), d = o.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i+1], b = d[i+2];
+      d[i]   = clamp(.393*r + .769*g + .189*b);
+      d[i+1] = clamp(.349*r + .686*g + .168*b);
+      d[i+2] = clamp(.272*r + .534*g + .131*b);
+    }
+    return o;
+  },
+  threshold(src, t) {
+    const o = cloneImg(src), d = o.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = luma(d[i], d[i+1], d[i+2]) >= t ? 255 : 0;
+      d[i] = d[i+1] = d[i+2] = v;
+    }
+    return o;
+  },
+  otsuT(src) {
+    const h = new Float64Array(256), d = src.data;
+    for (let i = 0; i < d.length; i += 4) h[Math.round(luma(d[i], d[i+1], d[i+2]))]++;
+    const total = d.length / 4;
+    let sum = 0; for (let i = 0; i < 256; i++) sum += i * h[i];
+    let sumB = 0, wB = 0, best = 0, T = 0;
+    for (let t = 0; t < 256; t++) {
+      wB += h[t]; if (!wB) continue;
+      const wF = total - wB; if (!wF) break;
+      sumB += t * h[t];
+      const mB = sumB / wB, mF = (sum - sumB) / wF;
+      const between = wB * wF * (mB - mF) ** 2;
+      if (between > best) { best = between; T = t; }
+    }
+    return T;
+  },
+  posterize(src, n) {
+    const o = cloneImg(src), d = o.data, step = 255 / (n - 1);
+    const lut = new Uint8ClampedArray(256);
+    for (let i = 0; i < 256; i++) lut[i] = Math.round(Math.round(i / 255 * (n - 1)) * step);
+    for (let i = 0; i < d.length; i += 4) { d[i] = lut[d[i]]; d[i+1] = lut[d[i+1]]; d[i+2] = lut[d[i+2]]; }
+    return o;
+  },
+  // 直方圖等化：只對亮度等化，再依比例縮放 RGB（保留色相）
+  histeq(src) {
+    const o = cloneImg(src), d = o.data, N = d.length / 4;
+    const h = new Uint32Array(256);
+    for (let i = 0; i < d.length; i += 4) h[Math.round(luma(d[i], d[i+1], d[i+2]))]++;
+    const cdf = new Float64Array(256); let acc = 0, cdfMin = 0;
+    for (let i = 0; i < 256; i++) { acc += h[i]; cdf[i] = acc; if (!cdfMin && acc) cdfMin = acc; }
+    const map = new Float64Array(256);
+    for (let i = 0; i < 256; i++) map[i] = N === cdfMin ? i : (cdf[i] - cdfMin) / (N - cdfMin) * 255;
+    for (let i = 0; i < d.length; i += 4) {
+      const y = luma(d[i], d[i+1], d[i+2]), ny = map[Math.round(y)];
+      if (y < 1) { d[i] = d[i+1] = d[i+2] = ny; continue; }
+      const k = ny / y;
+      d[i] = clamp(d[i] * k); d[i+1] = clamp(d[i+1] * k); d[i+2] = clamp(d[i+2] * k);
+    }
+    return o;
+  },
+  // 色彩調整：亮度/對比/Gamma 走 LUT，飽和度+色相合成 3×3 矩陣
+  adjust(src, p) {
+    const o = cloneImg(src), d = o.data;
+    const lut = new Uint8ClampedArray(256);
+    const cf = (259 * (p.c * 2.55 + 255)) / (255 * (259 - p.c * 2.55));
+    for (let i = 0; i < 256; i++) {
+      let v = 255 * Math.pow(i / 255, 1 / p.g);
+      v = cf * (v + p.b * 2.55 - 128) + 128;
+      lut[i] = v;
+    }
+    const s = 1 + p.s / 100, a = p.h * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+    // 色相旋轉矩陣 (YIQ 近似) × 飽和度矩陣
+    const lr = .2126, lg = .7152, lb = .0722;
+    const S = [
+      lr*(1-s)+s, lg*(1-s),   lb*(1-s),
+      lr*(1-s),   lg*(1-s)+s, lb*(1-s),
+      lr*(1-s),   lg*(1-s),   lb*(1-s)+s];
+    const H = [
+      .213+cs*.787-sn*.213, .715-cs*.715-sn*.715, .072-cs*.072+sn*.928,
+      .213-cs*.213+sn*.143, .715+cs*.285+sn*.140, .072-cs*.072-sn*.283,
+      .213-cs*.213-sn*.787, .715-cs*.715+sn*.715, .072+cs*.928+sn*.072];
+    const M = new Float64Array(9);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++)
+      M[r*3+c] = H[r*3]*S[c] + H[r*3+1]*S[3+c] + H[r*3+2]*S[6+c];
+    const noMat = p.s === 0 && p.h === 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = lut[d[i]], g = lut[d[i+1]], b = lut[d[i+2]];
+      if (noMat) { d[i] = r; d[i+1] = g; d[i+2] = b; }
+      else {
+        d[i]   = clamp(M[0]*r + M[1]*g + M[2]*b);
+        d[i+1] = clamp(M[3]*r + M[4]*g + M[5]*b);
+        d[i+2] = clamp(M[6]*r + M[7]*g + M[8]*b);
+      }
+    }
+    return o;
+  },
+  // 通用 2D 卷積（邊界以最近像素延伸）
+  convolve(src, k, div = 1, bias = 0, gray = false) {
+    const w = src.width, h = src.height, s = src.data, o = newImg(w, h), d = o.data;
+    const n = Math.round(Math.sqrt(k.length)), r = n >> 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let R = 0, G = 0, B = 0;
+      for (let ky = 0; ky < n; ky++) {
+        const yy = clamp(y + ky - r, 0, h - 1);
+        for (let kx = 0; kx < n; kx++) {
+          const xx = clamp(x + kx - r, 0, w - 1), i = (yy * w + xx) * 4, kv = k[ky * n + kx];
+          R += s[i] * kv; G += s[i+1] * kv; B += s[i+2] * kv;
+        }
+      }
+      const j = (y * w + x) * 4;
+      d[j] = R / div + bias; d[j+1] = G / div + bias; d[j+2] = B / div + bias; d[j+3] = s[j+3];
+    }
+    return o;
+  },
+  // 可分離高斯模糊
+  gaussian(src, sigma) {
+    const w = src.width, h = src.height, s = src.data, rad = Math.max(1, Math.ceil(sigma * 3));
+    const k = new Float32Array(rad * 2 + 1); let sum = 0;
+    for (let i = -rad; i <= rad; i++) { k[i + rad] = Math.exp(-(i * i) / (2 * sigma * sigma)); sum += k[i + rad]; }
+    for (let i = 0; i < k.length; i++) k[i] /= sum;
+    const tmp = new Float32Array(s.length), o = newImg(w, h), d = o.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let R = 0, G = 0, B = 0;
+      for (let t = -rad; t <= rad; t++) {
+        const i = (y * w + clamp(x + t, 0, w - 1)) * 4, kv = k[t + rad];
+        R += s[i] * kv; G += s[i+1] * kv; B += s[i+2] * kv;
+      }
+      const j = (y * w + x) * 4; tmp[j] = R; tmp[j+1] = G; tmp[j+2] = B;
+    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let R = 0, G = 0, B = 0;
+      for (let t = -rad; t <= rad; t++) {
+        const i = (clamp(y + t, 0, h - 1) * w + x) * 4, kv = k[t + rad];
+        R += tmp[i] * kv; G += tmp[i+1] * kv; B += tmp[i+2] * kv;
+      }
+      const j = (y * w + x) * 4; d[j] = R; d[j+1] = G; d[j+2] = B; d[j+3] = s[j+3];
+    }
+    return o;
+  },
+  box(src, sigma) {
+    const n = Math.max(3, Math.round(sigma) * 2 + 1), k = new Float32Array(n * n).fill(1);
+    return Ops.convolve(src, k, n * n);
+  },
+  // 反銳化遮罩：原圖 + amount × (原圖 − 模糊)
+  sharpen(src, amount, sigma = 1.2) {
+    const b = Ops.gaussian(src, sigma), o = cloneImg(src), d = o.data, bd = b.data;
+    for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++)
+      d[i+c] = clamp(d[i+c] + amount * (d[i+c] - bd[i+c]));
+    return o;
+  },
+  emboss(src) {
+    return Ops.convolve(Ops.gray(src), [-2,-1,0, -1,1,1, 0,1,2], 1, 128);
+  },
+  median(src) {
+    const w = src.width, h = src.height, s = src.data, o = newImg(w, h), d = o.data;
+    const a = new Uint8Array(9), b = new Uint8Array(9), c = new Uint8Array(9);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const i = (clamp(y + dy, 0, h - 1) * w + clamp(x + dx, 0, w - 1)) * 4;
+        a[n] = s[i]; b[n] = s[i+1]; c[n] = s[i+2]; n++;
+      }
+      a.sort(); b.sort(); c.sort();
+      const j = (y * w + x) * 4; d[j] = a[4]; d[j+1] = b[4]; d[j+2] = c[4]; d[j+3] = s[j+3];
+    }
+    return o;
+  },
+  // 梯度型邊緣偵測（Sobel / Prewitt）
+  gradient(src, kind, gain) {
+    const g = Ops.gray(src), w = g.width, h = g.height, s = g.data, o = newImg(w, h), d = o.data;
+    const c = kind === 'prewitt' ? 1 : 2, at = (x, y) => s[(clamp(y, 0, h-1) * w + clamp(x, 0, w-1)) * 4];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const gx = -at(x-1,y-1) - c*at(x-1,y) - at(x-1,y+1) + at(x+1,y-1) + c*at(x+1,y) + at(x+1,y+1);
+      const gy = -at(x-1,y-1) - c*at(x,y-1) - at(x+1,y-1) + at(x-1,y+1) + c*at(x,y+1) + at(x+1,y+1);
+      const m = clamp(Math.hypot(gx, gy) * gain / (kind === 'prewitt' ? 1.4 : 2)), j = (y * w + x) * 4;
+      d[j] = d[j+1] = d[j+2] = m; d[j+3] = 255;
+    }
+    return o;
+  },
+  laplacian(src, gain) {
+    const o = Ops.convolve(Ops.gray(src), [0,1,0, 1,-4,1, 0,1,0], 1, 0), d = o.data;
+    for (let i = 0; i < d.length; i += 4) { const v = clamp(Math.abs(d[i]) * gain * 2); d[i] = d[i+1] = d[i+2] = v; }
+    return o;
+  },
+  flipH(src) {
+    const w = src.width, h = src.height, o = newImg(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y*w+x)*4, j = (y*w+(w-1-x))*4;
+      for (let c = 0; c < 4; c++) o.data[j+c] = src.data[i+c];
+    }
+    return o;
+  },
+  flipV(src) {
+    const w = src.width, h = src.height, o = newImg(w, h);
+    for (let y = 0; y < h; y++) o.data.set(src.data.subarray(y*w*4, (y+1)*w*4), (h-1-y)*w*4);
+    return o;
+  },
+  rot(src, dir) { // dir=1 順時針, -1 逆時針
+    const w = src.width, h = src.height, o = newImg(h, w);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y*w+x)*4, nx = dir > 0 ? h-1-y : y, ny = dir > 0 ? x : w-1-x, j = (ny*h+nx)*4;
+      for (let c = 0; c < 4; c++) o.data[j+c] = src.data[i+c];
+    }
+    return o;
+  },
+  pixelate(src, size) {
+    const w = src.width, h = src.height, s = src.data, o = cloneImg(src), d = o.data;
+    for (let by = 0; by < h; by += size) for (let bx = 0; bx < w; bx += size) {
+      let R = 0, G = 0, B = 0, n = 0;
+      const ye = Math.min(by + size, h), xe = Math.min(bx + size, w);
+      for (let y = by; y < ye; y++) for (let x = bx; x < xe; x++) { const i = (y*w+x)*4; R += s[i]; G += s[i+1]; B += s[i+2]; n++; }
+      R /= n; G /= n; B /= n;
+      for (let y = by; y < ye; y++) for (let x = bx; x < xe; x++) { const i = (y*w+x)*4; d[i] = R; d[i+1] = G; d[i+2] = B; }
+    }
+    return o;
+  },
+  vignette(src) {
+    const w = src.width, h = src.height, o = cloneImg(src), d = o.data, cx = w/2, cy = h/2, rmax = Math.hypot(cx, cy);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const t = Math.hypot(x - cx, y - cy) / rmax, k = 1 - Math.pow(Math.max(0, t - 0.35) / 0.65, 1.6) * 0.85, i = (y*w+x)*4;
+      d[i] *= k; d[i+1] *= k; d[i+2] *= k;
+    }
+    return o;
+  }
+};
+
+/* ============ 狀態與繪製 ============ */
+function show(im, canvas, ctx) { canvas.width = im.width; canvas.height = im.height; ctx.putImageData(im, 0, 0); }
+
+function render() {
+  if (!stack.length) return;
+  show(cur(), cvCur, ctxC);
+  show(orig, cvOrig, ctxO);
+  drawHist(cur());
+  updateUI();
+  $('#st-size').textContent = `尺寸 ${cur().width} × ${cur().height} px`;
+}
+
+function updateUI() {
+  $('#btn-undo').disabled = pos <= 0;
+  $('#btn-reset').disabled = pos <= 0;
+  $('#btn-save').disabled = !stack.length;
+  const ol = $('#log'); ol.innerHTML = '';
+  stack.forEach((s, i) => {
+    const li = document.createElement('li');
+    li.textContent = s.label; if (i === pos) li.className = 'now';
+    li.onclick = () => { pos = i; resetAdjust(false); render(); };
+    ol.appendChild(li);
+  });
+  ol.scrollTop = ol.scrollHeight;
+}
+
+function push(img, label, ms) {
+  stack = stack.slice(0, pos + 1);
+  stack.push({img, label}); pos = stack.length - 1;
+  if (stack.length > 25) { stack.shift(); pos--; }
+  if (ms != null) $('#st-time').textContent = `上次運算：${ms.toFixed(0)} ms`;
+  render();
+}
+
+function run(label, fn) {
+  if (!stack.length) { alert('請先載入圖片（可按右上「載入範例圖」）'); return; }
+  const b = $('#busy'); b.classList.add('on');
+  setTimeout(() => {              // 讓「處理中」先顯示再執行
+    try {
+      resetAdjust(false);
+      const t0 = performance.now(), out = fn(cur());
+      push(out, label, performance.now() - t0);
+    } catch (e) { console.error(e); alert('處理失敗：' + e.message); }
+    b.classList.remove('on');
+  }, 20);
+}
+
+/* ============ 直方圖 ============ */
+function drawHist(im) {
+  const d = im.data, H = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+  let sum = 0, sum2 = 0, n = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) {
+    H[0][d[i]]++; H[1][d[i+1]]++; H[2][d[i+2]]++;
+    const y = Math.round(luma(d[i], d[i+1], d[i+2])); H[3][y]++; sum += y; sum2 += y * y;
+  }
+  const c = cvHist.getContext('2d'), W = cvHist.width, Ht = cvHist.height;
+  c.clearRect(0, 0, W, Ht);
+  let mx = 1; for (const h of H) for (let i = 1; i < 255; i++) mx = Math.max(mx, h[i]);
+  c.strokeStyle = '#2a3550'; c.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(W*i/4, 0); c.lineTo(W*i/4, Ht); c.stroke(); }
+  const cols = ['rgba(255,92,92,.55)', 'rgba(76,220,122,.55)', 'rgba(76,154,255,.55)', 'rgba(230,230,230,.9)'];
+  H.forEach((h, k) => {
+    c.beginPath(); c.moveTo(0, Ht);
+    for (let i = 0; i < 256; i++) c.lineTo(i / 255 * W, Ht - Math.min(1, h[i] / mx) * (Ht - 6));
+    c.lineTo(W, Ht);
+    if (k < 3) { c.fillStyle = cols[k]; c.fill(); } else { c.strokeStyle = cols[k]; c.lineWidth = 2; c.stroke(); }
+  });
+  const mean = sum / n, sd = Math.sqrt(Math.max(0, sum2 / n - mean * mean));
+  $('#hist-info').innerHTML = `平均亮度 <b>${mean.toFixed(1)}</b>　標準差（對比） <b>${sd.toFixed(1)}</b><br>Otsu 建議門檻 <b>${Ops.otsuT(im)}</b>`;
+}
+
+/* ============ 色彩調整即時預覽 ============ */
+const adj = {b:$('#adj-b'), c:$('#adj-c'), s:$('#adj-s'), h:$('#adj-h'), g:$('#adj-g')};
+const adjVals = () => ({b:+adj.b.value, c:+adj.c.value, s:+adj.s.value, h:+adj.h.value, g:+adj.g.value});
+const adjDirty = () => { const v = adjVals(); return v.b || v.c || v.s || v.h || v.g !== 1; };
+let raf = 0;
+function previewAdjust() {
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(() => {
+    if (!stack.length) return;
+    const t0 = performance.now();
+    const im = Ops.adjust(cur(), adjVals());
+    ctxC.putImageData(im, 0, 0); drawHist(im);
+    $('#st-time').textContent = `預覽運算：${(performance.now()-t0).toFixed(0)} ms`;
+  });
+}
+function resetAdjust(redraw = true) {
+  adj.b.value = adj.c.value = adj.s.value = adj.h.value = 0; adj.g.value = 1;
+  syncOutputs(); if (redraw && stack.length) render();
+}
+Object.values(adj).forEach(el => el.addEventListener('input', () => { syncOutputs(); previewAdjust(); }));
+$('#adj-clear').onclick = () => resetAdjust(true);
+$('#adj-apply').onclick = () => {
+  if (!adjDirty()) return;
+  const v = adjVals(), t0 = performance.now(), out = Ops.adjust(cur(), v);
+  const tag = `色彩調整(亮${v.b} 對${v.c} 飽${v.s} 色${v.h} γ${v.g})`;
+  resetAdjust(false); push(out, tag, performance.now() - t0);
+};
+
+/* ============ 參數滑桿顯示 ============ */
+function syncOutputs() {
+  document.querySelectorAll('.row').forEach(r => {
+    const i = r.querySelector('input'), o = r.querySelector('output');
+    if (i && o) o.textContent = i.value;
+  });
+}
+document.querySelectorAll('.row input').forEach(i => i.addEventListener('input', syncOutputs));
+
+/* ============ 按鈕對應 ============ */
+const P = id => +$(id).value;
+const OPMAP = {
+  gray:      () => ['灰階', s => Ops.gray(s)],
+  invert:    () => ['負片', s => Ops.invert(s)],
+  sepia:     () => ['懷舊色調', s => Ops.sepia(s)],
+  histeq:    () => ['直方圖等化', s => Ops.histeq(s)],
+  otsu:      () => ['Otsu 二值化', s => Ops.threshold(s, Ops.otsuT(s))],
+  threshold: () => { const t = P('#p-th');   return [`二值化(T=${t})`, s => Ops.threshold(s, t)]; },
+  posterize: () => { const n = P('#p-post'); return [`色調分離(${n}階)`, s => Ops.posterize(s, n)]; },
+  gaussian:  () => { const v = P('#p-sigma'); return [`高斯模糊(σ=${v})`, s => Ops.gaussian(s, v)]; },
+  box:       () => { const v = P('#p-sigma'); return [`平均模糊(${Math.max(3,Math.round(v)*2+1)}×${Math.max(3,Math.round(v)*2+1)})`, s => Ops.box(s, v)]; },
+  median:    () => ['中值濾波 3×3', s => Ops.median(s)],
+  sharpen:   () => { const v = P('#p-amt');   return [`USM 銳化(×${v})`, s => Ops.sharpen(s, v)]; },
+  emboss:    () => ['浮雕', s => Ops.emboss(s)],
+  sobel:     () => { const v = P('#p-edge');  return [`Sobel 邊緣(×${v})`, s => Ops.gradient(s, 'sobel', v)]; },
+  prewitt:   () => { const v = P('#p-edge');  return [`Prewitt 邊緣(×${v})`, s => Ops.gradient(s, 'prewitt', v)]; },
+  laplacian: () => { const v = P('#p-edge');  return [`Laplacian 邊緣(×${v})`, s => Ops.laplacian(s, v)]; },
+  flipH:     () => ['水平翻轉', s => Ops.flipH(s)],
+  flipV:     () => ['垂直翻轉', s => Ops.flipV(s)],
+  rotL:      () => ['左轉 90°', s => Ops.rot(s, -1)],
+  rotR:      () => ['右轉 90°', s => Ops.rot(s, 1)],
+  pixelate:  () => { const v = P('#p-pix');   return [`馬賽克(${v}px)`, s => Ops.pixelate(s, v)]; },
+  vignette:  () => ['暈影', s => Ops.vignette(s)]
+};
+document.querySelectorAll('[data-op]').forEach(b => b.onclick = () => {
+  const [label, fn] = OPMAP[b.dataset.op](); run(label, fn);
+});
+
+/* ============ 載入 / 儲存 ============ */
+function loadFromImage(img, name) {
+  let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const sc = Math.min(1, MAX_DIM / Math.max(w, h)); w = Math.round(w * sc); h = Math.round(h * sc);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', {willReadFrequently:true}); x.drawImage(img, 0, 0, w, h);
+  orig = x.getImageData(0, 0, w, h);
+  stack = [{img: cloneImg(orig), label: '原圖 ' + name}]; pos = 0;
+  resetAdjust(false); render();
+  $('#drop').style.display = 'none';
+}
+function loadFile(f) {
+  if (!f || !f.type.startsWith('image/')) { alert('請選擇圖片檔'); return; }
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => { loadFromImage(img, f.name); URL.revokeObjectURL(url); };
+  img.onerror = () => alert('圖片讀取失敗');
+  img.src = url;
+}
+$('#file').onchange = e => loadFile(e.target.files[0]);
+const drop = $('#drop');
+drop.onclick = () => $('#file').click();
+['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+document.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+
+// 範例圖：程式繪製（有漸層、銳利邊緣、文字、暗部，方便展示各種濾鏡）
+function makeSample() {
+  const W = 960, H = 640, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  let sky = g.createLinearGradient(0, 0, 0, H * .62);
+  sky.addColorStop(0, '#1d2b64'); sky.addColorStop(.6, '#e8715a'); sky.addColorStop(1, '#ffd27a');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff3c4'; g.beginPath(); g.arc(700, 270, 70, 0, 7); g.fill();
+  g.fillStyle = '#3a2a4d';
+  g.beginPath(); g.moveTo(0, 400); g.lineTo(150, 250); g.lineTo(260, 340); g.lineTo(420, 190); g.lineTo(600, 360); g.lineTo(760, 300); g.lineTo(960, 420); g.lineTo(960, 640); g.lineTo(0, 640); g.fill();
+  const sea = g.createLinearGradient(0, 400, 0, H); sea.addColorStop(0, '#2a5d8f'); sea.addColorStop(1, '#0b1d33');
+  g.fillStyle = sea; g.fillRect(0, 410, W, H - 410);
+  g.fillStyle = 'rgba(255,230,160,.5)';
+  for (let i = 0; i < 14; i++) g.fillRect(700 - 60 + i * 3 - i * i * 1.1, 420 + i * 14, 120 - i * 4, 4);
+  g.fillStyle = '#111'; g.fillRect(70, 450, 14, 120); g.fillStyle = '#c0392b'; g.fillRect(40, 470, 74, 36);
+  g.fillStyle = '#2ecc71'; g.beginPath(); g.arc(230, 520, 38, 0, 7); g.fill();
+  g.fillStyle = '#f1c40f'; g.fillRect(300, 490, 80, 80);
+  g.fillStyle = '#fff'; g.font = 'bold 54px "Noto Sans TC",sans-serif'; g.fillText('影像處理 Demo', 480, 560);
+  g.font = '22px sans-serif'; g.fillStyle = '#cfe8ff'; g.fillText('Final Project sample image', 490, 595);
+  // 加一點雜訊，讓「中值去雜訊」有感
+  const id = g.getImageData(0, 0, W, H), d = id.data;
+  for (let i = 0; i < 6000; i++) { const p = ((Math.random() * H | 0) * W + (Math.random() * W | 0)) * 4, v = Math.random() < .5 ? 0 : 255; d[p] = d[p+1] = d[p+2] = v; }
+  g.putImageData(id, 0, 0);
+  return c;
+}
+$('#btn-sample').onclick = () => loadFromImage(makeSample(), '範例圖');
+
+$('#btn-undo').onclick = undo;
+function undo() { if (pos > 0) { pos--; resetAdjust(false); render(); } }
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); } });
+$('#btn-reset').onclick = () => push(cloneImg(orig), '還原原圖');
+$('#btn-save').onclick = () => {
+  const a = document.createElement('a');
+  a.download = 'final-project-result.png';
+  const c = document.createElement('canvas'); c.width = cur().width; c.height = cur().height;
+  c.getContext('2d').putImageData(cur(), 0, 0);
+  a.href = c.toDataURL('image/png'); a.click();
+};
+
+// 按住結果圖：暫看原圖
+cvCur.addEventListener('mousedown', () => { if (stack.length) show(orig, cvCur, ctxC); });
+['mouseup', 'mouseleave'].forEach(ev => cvCur.addEventListener(ev, () => { if (stack.length) show(cur(), cvCur, ctxC); }));
+
+// 像素檢視
+function probe(e, cv, getIm) {
+  if (!stack.length) return;
+  const r = cv.getBoundingClientRect(), im = getIm();
+  const x = Math.floor((e.clientX - r.left) / r.width * im.width), y = Math.floor((e.clientY - r.top) / r.height * im.height);
+  if (x < 0 || y < 0 || x >= im.width || y >= im.height) return;
+  const i = (y * im.width + x) * 4, d = im.data;
+  $('#st-px').textContent = `(${x}, ${y})  RGB = (${d[i]}, ${d[i+1]}, ${d[i+2]})`;
+}
+cvCur.addEventListener('mousemove', e => probe(e, cvCur, cur));
+cvOrig.addEventListener('mousemove', e => probe(e, cvOrig, () => orig));
+
+syncOutputs();
+// 首次開啟自動載入範例圖，使用者點網址就能直接操作
+loadFromImage(makeSample(), '範例圖');
+</script>
+</body>
+</html>
